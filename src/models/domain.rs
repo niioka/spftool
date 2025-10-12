@@ -89,7 +89,7 @@ pub enum LabelFragment {
 }
 
 impl LabelFragment {
-    fn txt(&self) -> Cow<str> {
+    fn txt(&self) -> Cow<'_, str> {
         match self {
             LabelFragment::Literal(s) => Cow::Borrowed(s),
             LabelFragment::Macro(m) => m.txt(),
@@ -118,7 +118,7 @@ impl Label {
         self.0.iter().any(|f| matches!(f, &LabelFragment::Macro(_)))
     }
 
-    pub fn txt(&self) -> Cow<str> {
+    pub fn txt(&self) -> Cow<'_, str> {
         let mut s = String::new();
         for f in &self.0 {
             s.push_str(&f.txt());
@@ -152,7 +152,7 @@ impl Domain {
         self.0.iter().any(|label| label.is_macro())
     }
 
-    pub fn txt(&self) -> Cow<str> {
+    pub fn txt(&self) -> Cow<'_, str> {
         Cow::Owned(
             self.0
                 .iter()
