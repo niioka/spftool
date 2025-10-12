@@ -1,10 +1,11 @@
 mod dns;
-mod linter;
+mod show;
 mod model;
 mod parsing;
+mod check;
 
 use crate::dns::{DNSResolve, HickoryDNSResolver};
-use crate::linter::lint_domain;
+use crate::show::show_domain;
 use anyhow::Context;
 use clap::{Parser, Subcommand};
 
@@ -18,6 +19,10 @@ struct Cli {
 #[derive(Subcommand, Debug)]
 enum Commands {
     Show { domain: String },
+    Check {
+        envelope_from: String,
+        source_ip: String,
+    },
 }
 
 #[tokio::main]
@@ -27,7 +32,10 @@ async fn main() -> anyhow::Result<()> {
         Commands::Show { domain } => {
             validate_domain(&domain).context(format!("invalid domain: {domain}"))?;
             let dns_resolver = HickoryDNSResolver {};
-            lint_domain(&dns_resolver, &domain).await?;
+            show_domain(&dns_resolver, &domain).await?;
+        }
+        Commands::Check { envelope_from, source_ip } => {
+
         }
     }
     Ok(())

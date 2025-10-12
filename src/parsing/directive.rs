@@ -1,3 +1,4 @@
+use std::borrow::Cow;
 use super::domain::parse_domain;
 use crate::parsing::Domain;
 use crate::parsing::error::{Error, SyntaxError};
@@ -11,7 +12,8 @@ static RE_IP6: LazyLock<Regex> =
     LazyLock::new(|| Regex::new(r"(?i)ip6:([^/]+)(?:/(\d+))").unwrap());
 static RE_INCLUDE: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"(?i)^include:(.*)").unwrap());
 
-#[derive(Debug, PartialEq)]
+#[derive(Debug, PartialEq, Clone)]
+#[allow(dead_code)]
 pub enum Mechanism {
     All,
     Mx,
@@ -20,7 +22,34 @@ pub enum Mechanism {
     Include { domain: Domain },
 }
 
-#[derive(Debug, PartialEq)]
+impl Mechanism {
+    fn txt(&self) -> Cow<'_, str> {
+        match self {
+            Mechanism::All => Cow::Borrowed("all"),
+            Mechanism::Mx => Cow::Borrowed("mx"),
+            Mechanism::Ip4 { addr, cidr } => {
+                let mut s = "ip4:".to_string();
+                s += addr;
+                if let Some(cidr) = cidr {
+                    s += &format!("/{cidr}");
+                }
+                Cow::Owned(s)
+            },
+            Mechanism::Ip6 { addr, cidr } => {
+                let mut s = "ip6:".to_string();
+                s += addr;
+                if let Some(cidr) = cidr {
+                    s += &format!("/{cidr}");
+                }
+                Cow::Owned(s)
+            },
+            Mechanism::Include { domain } => Cow::Owned(format!("include:{}", domain.txt())),
+            _ => Cow::Borrowed("???"),
+        }
+    }
+}
+
+#[derive(Debug, PartialEq, Clone)]
 pub enum Qualifier {
     Pass,
     Fail,
@@ -28,10 +57,30 @@ pub enum Qualifier {
     Neutral,
 }
 
-#[derive(Debug, PartialEq)]
+impl Qualifier {
+    fn txt(&self) -> Cow<str> {
+        match self {
+            Qualifier::Pass => Cow::Borrowed("+"),
+            Qualifier::Fail => Cow::Borrowed("-"),
+            Qualifier::Softfail => Cow::Borrowed("~"),
+            Qualifier::Neutral => Cow::Borrowed("?"),
+        }
+    }
+}
+
+#[derive(Debug, PartialEq, Clone)]
 pub struct Directive {
     pub qualifier: Qualifier,
     pub mechanism: Mechanism,
+}
+
+impl Directive {
+    pub fn txt(&self) -> Cow<'_, str> {
+        let mut s = String::new();
+        s += &self.qualifier.txt();
+        s += &self.mechanism.txt();
+        Cow::Owned(s)
+    }
 }
 
 pub fn parse_directive(term: &str) -> Result<Directive, SyntaxError> {

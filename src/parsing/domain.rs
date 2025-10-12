@@ -1,9 +1,9 @@
+use std::borrow::Cow;
 use super::error::SyntaxError;
 use regex::{Match, Regex};
 use std::collections::HashSet;
 use std::fmt::Debug;
 use std::sync::LazyLock;
-
 static RE_MACRO_LITERAL: LazyLock<Regex> =
     LazyLock::new(|| Regex::new(r"^[a-zA-Z0-9\-_]+").unwrap());
 static RE_TOPLABEL: LazyLock<Regex> =
@@ -13,7 +13,7 @@ static RE_NUMBER: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"^\d+").unwrap(
 
 static RE_DELIMITERS: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"^[.\-+,/_=]+").unwrap());
 
-#[derive(Debug, PartialEq)]
+#[derive(Debug, PartialEq, Clone)]
 enum MacroLetter {
     /// <sender>
     S,
@@ -57,7 +57,7 @@ impl MacroLetter {
     }
 }
 
-#[derive(Debug, PartialEq)]
+#[derive(Debug, PartialEq, Clone)]
 pub struct MacroExpand {
     letter: MacroLetter,
     count: Option<usize>,
@@ -65,12 +65,27 @@ pub struct MacroExpand {
     delimiters: Vec<char>,
 }
 
+impl MacroExpand {
+    pub fn txt(&self) -> Cow<str> {
+        let mut s = String::new();
+        s.push(self.letter.char());
+        if let Some(count) = self.count {
+            s.push_str(count.to_string().as_str());
+        }
+        if self.reverse {
+            s.push('r');
+        }
+        s.push_str(&self.delimiters.iter().collect::<String>());
+        Cow::Owned(s)
+    }
+}
+
 impl std::fmt::Display for MacroExpand {
     fn fmt(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
         let mut s = String::new();
         s.push(self.letter.char());
         if let Some(count) = self.count {
-            s += count.to_string().as_str();
+            s += &count.to_string();
         }
         if self.reverse {
             s.push('r');
@@ -80,10 +95,19 @@ impl std::fmt::Display for MacroExpand {
     }
 }
 
-#[derive(Debug, PartialEq)]
+#[derive(Debug, PartialEq, Clone)]
 pub enum LabelFragment {
     Literal(String),
     Macro(MacroExpand),
+}
+
+impl LabelFragment {
+    fn txt(&self) -> Cow<str> {
+        match self {
+            LabelFragment::Literal(s) => Cow::Borrowed(s),
+            LabelFragment::Macro(m) => m.txt(),
+        }
+    }
 }
 
 impl std::fmt::Display for LabelFragment {
@@ -95,7 +119,7 @@ impl std::fmt::Display for LabelFragment {
     }
 }
 
-#[derive(Debug, PartialEq)]
+#[derive(Debug, PartialEq, Clone)]
 pub struct Label(pub Vec<LabelFragment>);
 
 impl Label {
@@ -105,6 +129,14 @@ impl Label {
 
     pub fn is_macro(&self) -> bool {
         self.0.iter().any(|f| matches!(f, &LabelFragment::Macro(_)))
+    }
+
+    pub fn txt(&self) -> Cow<str> {
+        let mut s = String::new();
+        for f in &self.0 {
+            s.push_str(&f.txt());
+        }
+        Cow::Owned(s)
     }
 }
 
@@ -120,7 +152,7 @@ impl std::fmt::Display for Label {
     }
 }
 
-#[derive(Debug, PartialEq)]
+#[derive(Debug, PartialEq, Clone)]
 pub struct Domain(pub Vec<Label>);
 
 impl Domain {
@@ -133,12 +165,12 @@ impl Domain {
         self.0.iter().any(|label| label.is_macro())
     }
 
-    pub fn plain(&self) -> String {
-        self.0
+    pub fn txt(&self) -> Cow<str> {
+        Cow::Owned(self.0
             .iter()
-            .map(|elm| elm.to_string())
+            .map(|label| label.txt())
             .collect::<Vec<_>>()
-            .join(".")
+            .join("."))
     }
 }
 

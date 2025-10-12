@@ -1,3 +1,4 @@
+use std::borrow::Cow;
 use super::directive::{Directive, parse_directive};
 use super::error::{Error, SyntaxError};
 use super::models::{ExpModifier, RedirectModifier};
@@ -7,11 +8,22 @@ use std::sync::LazyLock;
 
 static RE_SPACES: LazyLock<Regex> = LazyLock::new(|| Regex::new(" +").unwrap());
 
-#[derive(Debug, PartialEq, Default)]
+#[derive(Debug, PartialEq, Default, Clone)]
 pub struct SpfRecord {
     pub directives: Vec<Directive>,
     pub redirect_modifier: Option<RedirectModifier>,
     pub exp_modifier: Option<ExpModifier>,
+}
+
+impl SpfRecord {
+    pub fn txt(&self) -> Cow<'_, str> {
+        let mut s = "v=spf1".to_string();
+        for d in &self.directives {
+            s.push_str(" ");
+            s.push_str(&d.txt());
+        }
+        Cow::Owned(s)
+    }
 }
 
 pub fn parse_spf_record(spf_record: &String) -> Result<SpfRecord, SyntaxError> {
