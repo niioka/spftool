@@ -1,7 +1,7 @@
 use super::error::SyntaxError;
-use core::fmt;
 use regex::{Match, Regex};
 use std::collections::HashSet;
+use std::fmt::Debug;
 use std::sync::LazyLock;
 
 static RE_MACRO_LITERAL: LazyLock<Regex> =
@@ -11,7 +11,7 @@ static RE_TOPLABEL: LazyLock<Regex> =
 
 static RE_NUMBER: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"^\d+").unwrap());
 
-static RE_DELIMITERS: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"[.\-+,/_=]+").unwrap());
+static RE_DELIMITERS: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"^[.\-+,/_=]+").unwrap());
 
 #[derive(Debug, PartialEq)]
 enum MacroLetter {
@@ -58,15 +58,15 @@ impl MacroLetter {
 }
 
 #[derive(Debug, PartialEq)]
-struct MacroExpand {
+pub struct MacroExpand {
     letter: MacroLetter,
     count: Option<usize>,
     reverse: bool,
     delimiters: Vec<char>,
 }
 
-impl fmt::Display for MacroExpand {
-    fn fmt(&self, f: &mut fmt::Formatter) -> fmt::Result {
+impl std::fmt::Display for MacroExpand {
+    fn fmt(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
         let mut s = String::new();
         s.push(self.letter.char());
         if let Some(count) = self.count {
@@ -86,8 +86,8 @@ pub enum LabelFragment {
     Macro(MacroExpand),
 }
 
-impl fmt::Display for LabelFragment {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+impl std::fmt::Display for LabelFragment {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
             LabelFragment::Literal(s) => write!(f, "{s}"),
             LabelFragment::Macro(m) => write!(f, "%{{{m}}}"),
@@ -98,14 +98,49 @@ impl fmt::Display for LabelFragment {
 #[derive(Debug, PartialEq)]
 pub struct Label(pub Vec<LabelFragment>);
 
-impl fmt::Display for Label {
+impl Label {
+    pub fn literal(s: &str) -> Self {
+        Label(vec![LabelFragment::Literal(s.to_string())])
+    }
+
+    pub fn is_macro(&self) -> bool {
+        self.0.iter().any(|f| matches!(f, &LabelFragment::Macro(_)))
+    }
+}
+
+impl std::fmt::Display for Label {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.write_str(&self.0.iter().map(|elm| elm.to_string()).collect::<String>())
+        let s = self
+            .0
+            .iter()
+            .map(|elm| elm.to_string())
+            .collect::<Vec<_>>()
+            .join("");
+        f.write_str(&s)
     }
 }
 
 #[derive(Debug, PartialEq)]
 pub struct Domain(pub Vec<Label>);
+
+impl Domain {
+    pub fn with_literals(literals: &[&str]) -> Self {
+        let labels: Vec<Label> = literals.iter().map(|l| Label::literal(l)).collect();
+        Self(labels)
+    }
+
+    pub fn has_macro(&self) -> bool {
+        self.0.iter().any(|label| label.is_macro())
+    }
+
+    pub fn plain(&self) -> String {
+        self.0
+            .iter()
+            .map(|elm| elm.to_string())
+            .collect::<Vec<_>>()
+            .join(".")
+    }
+}
 
 /// ## Syntax
 ///
@@ -212,7 +247,7 @@ impl Input {
         ss.iter().find_map(|s| self.match_str(s))
     }
 
-    fn match_regex(&mut self, re: &Regex) -> Option<Match> {
+    fn match_regex(&mut self, re: &Regex) -> Option<Match<'_>> {
         let curr = if self.pos >= self.buf.len() {
             ""
         } else {
@@ -269,6 +304,9 @@ fn parse_fragment(mat: &mut Input) -> Result<LabelFragment, SyntaxError> {
                 Some(result)
             })
             .unwrap_or(Vec::new());
+        if mat.match_str("}").is_none() {
+            return Err(SyntaxError("expected }".to_string()));
+        }
         Ok(LabelFragment::Macro(MacroExpand {
             letter,
             count,
@@ -294,17 +332,25 @@ mod tests {
     fn test_parse_domain() {
         assert_eq!(
             parse_domain("example.com"),
+            Ok(Domain::with_literals(&["example", "com"]))
+        );
+        assert_eq!(
+            parse_domain("%{i}.spf.example.com"),
             Ok(Domain(vec![
-                Label(vec![LabelFragment::Literal("example".to_string())]),
-                Label(vec![LabelFragment::Literal("com".to_string())])
+                Label(vec![LabelFragment::Macro(MacroExpand {
+                    letter: MacroLetter::I,
+                    count: None,
+                    reverse: false,
+                    delimiters: vec![]
+                })]),
+                Label::literal("spf"),
+                Label::literal("example"),
+                Label::literal("com"),
             ]))
         );
         assert_eq!(
             parse_domain("%%.test"),
-            Ok(Domain(vec![
-                Label(vec![LabelFragment::Literal("%".to_string())]),
-                Label(vec![LabelFragment::Literal("test".to_string())])
-            ]))
+            Ok(Domain::with_literals(&["%", "test"]))
         );
     }
 }

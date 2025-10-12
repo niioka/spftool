@@ -5,6 +5,7 @@ mod models;
 mod modifier;
 mod record;
 
+pub use directive::{Directive, Mechanism, Qualifier};
 pub use domain::{Domain, Label, LabelFragment};
-pub use models::{Directive, ExpModifier, Mechanism, Qualifier, RedirectModifier, UnknownModifier};
+pub use models::{ExpModifier, RedirectModifier, UnknownModifier};
 pub use record::{SpfRecord, parse_spf_record};

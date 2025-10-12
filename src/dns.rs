@@ -6,31 +6,39 @@ pub enum LookupError {
     #[error("SPF record not found: {domain}")]
     NotFound { domain: String },
     #[error("found multiple SPF records")]
-    Dupliate(Vec<String>),
+    Duplicate(Vec<String>),
     #[error("internal error occurred: {0}")]
     Other(String),
 }
 
-// Do not support RR Type=SPF(99).
-pub async fn find_spf_record(domain: &String) -> Result<String, LookupError> {
-    let txt_records = lookup_txt_records(domain).await?;
-    let spf_records: Vec<String> = txt_records
-        .into_iter()
-        .filter(|rec| {
-            let lower = rec.to_ascii_lowercase();
-            lower == "v=spf1" || lower.starts_with("v=spf1 ")
-        })
-        .collect();
-    match spf_records.len() {
-        0 => Err(LookupError::NotFound {
-            domain: domain.to_owned(),
-        }),
-        1 => Ok(spf_records.into_iter().next().unwrap()),
-        _ => Err(LookupError::Dupliate(spf_records)),
+pub trait DNSResolve {
+    async fn find_spf_record(&self, domain: &str) -> Result<String, LookupError>;
+}
+
+pub struct HickoryDNSResolver {}
+
+impl DNSResolve for HickoryDNSResolver {
+    /// Do not support RR Type=SPF(99).
+    async fn find_spf_record(&self, domain: &str) -> Result<String, LookupError> {
+        let txt_records = lookup_txt_records(domain).await?;
+        let spf_records: Vec<String> = txt_records
+            .into_iter()
+            .filter(|rec| {
+                let lower = rec.to_ascii_lowercase();
+                lower == "v=spf1" || lower.starts_with("v=spf1 ")
+            })
+            .collect();
+        match spf_records.len() {
+            0 => Err(LookupError::NotFound {
+                domain: domain.to_owned(),
+            }),
+            1 => Ok(spf_records.into_iter().next().unwrap()),
+            _ => Err(LookupError::Duplicate(spf_records)),
+        }
     }
 }
 
-async fn lookup_txt_records(domain: &String) -> Result<Vec<String>, LookupError> {
+async fn lookup_txt_records(domain: &str) -> Result<Vec<String>, LookupError> {
     let builder = match Resolver::builder_tokio() {
         Err(err) => return Err(LookupError::Other(err.to_string())),
         Ok(b) => b,

@@ -1,6 +1,6 @@
-use super::directive::parse_directive;
-use super::error::Error;
-use super::models::{Directive, ExpModifier, RedirectModifier};
+use super::directive::{Directive, parse_directive};
+use super::error::{Error, SyntaxError};
+use super::models::{ExpModifier, RedirectModifier};
 use super::modifier::{Modifier, parse_modifier};
 use regex::Regex;
 use std::sync::LazyLock;
@@ -14,15 +14,15 @@ pub struct SpfRecord {
     pub exp_modifier: Option<ExpModifier>,
 }
 
-pub fn parse_spf_record(spf_record: &String) -> Result<SpfRecord, Error> {
+pub fn parse_spf_record(spf_record: &String) -> Result<SpfRecord, SyntaxError> {
     let items: Vec<&str> = RE_SPACES.split(&spf_record).collect();
     let mut it = items.iter();
     match it.next() {
-        None => return Err(Error::PermErr("v=spf1 does not exist".to_string())),
-        Some(v) => {
+        None => return Err(SyntaxError("v=spf1 does not exist".to_string())),
+        Some(&v) => {
             let lower = v.to_lowercase();
             if lower != "v=spf1" {
-                return Err(Error::PermErr("v=spf1 does not exist".to_string()));
+                return Err(SyntaxError("v=spf1 does not exist".to_string()));
             }
         }
     }

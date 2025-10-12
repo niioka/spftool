@@ -34,3 +34,5 @@ impl fmt::Display for SyntaxError {
         write!(f, "{}", self.0)
     }
 }
+
+impl std::error::Error for SyntaxError {}
