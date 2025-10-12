@@ -1,5 +1,1 @@
-
-
-async fn check_domain() {
-    
-}
+async fn check_domain() {}

@@ -1,8 +1,8 @@
-use std::borrow::Cow;
 use super::domain::parse_domain;
-use crate::parsing::Domain;
+use crate::models::Mechanism;
 use crate::parsing::error::{Error, SyntaxError};
 use regex::Regex;
+use std::borrow::Cow;
 use std::net::IpAddr;
 use std::sync::LazyLock;
 
@@ -11,43 +11,6 @@ static RE_IP4: LazyLock<Regex> =
 static RE_IP6: LazyLock<Regex> =
     LazyLock::new(|| Regex::new(r"(?i)ip6:([^/]+)(?:/(\d+))").unwrap());
 static RE_INCLUDE: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"(?i)^include:(.*)").unwrap());
-
-#[derive(Debug, PartialEq, Clone)]
-#[allow(dead_code)]
-pub enum Mechanism {
-    All,
-    Mx,
-    Ip4 { addr: String, cidr: Option<i32> },
-    Ip6 { addr: String, cidr: Option<i32> },
-    Include { domain: Domain },
-}
-
-impl Mechanism {
-    fn txt(&self) -> Cow<'_, str> {
-        match self {
-            Mechanism::All => Cow::Borrowed("all"),
-            Mechanism::Mx => Cow::Borrowed("mx"),
-            Mechanism::Ip4 { addr, cidr } => {
-                let mut s = "ip4:".to_string();
-                s += addr;
-                if let Some(cidr) = cidr {
-                    s += &format!("/{cidr}");
-                }
-                Cow::Owned(s)
-            },
-            Mechanism::Ip6 { addr, cidr } => {
-                let mut s = "ip6:".to_string();
-                s += addr;
-                if let Some(cidr) = cidr {
-                    s += &format!("/{cidr}");
-                }
-                Cow::Owned(s)
-            },
-            Mechanism::Include { domain } => Cow::Owned(format!("include:{}", domain.txt())),
-            _ => Cow::Borrowed("???"),
-        }
-    }
-}
 
 #[derive(Debug, PartialEq, Clone)]
 pub enum Qualifier {
@@ -184,7 +147,7 @@ fn parse_ip6_mechanism(addr: &str, cidr: Option<&str>) -> Result<Mechanism, Synt
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::parsing::{Label, LabelFragment};
+    use crate::models::Domain;
 
     #[test]
     fn test_parse_directive() {

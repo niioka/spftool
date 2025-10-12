@@ -1,8 +1,8 @@
-mod dns;
-mod show;
-mod model;
-mod parsing;
 mod check;
+mod dns;
+mod models;
+mod parsing;
+mod show;
 
 use crate::dns::{DNSResolve, HickoryDNSResolver};
 use crate::show::show_domain;
@@ -18,7 +18,9 @@ struct Cli {
 
 #[derive(Subcommand, Debug)]
 enum Commands {
-    Show { domain: String },
+    Show {
+        domain: String,
+    },
     Check {
         envelope_from: String,
         source_ip: String,
@@ -34,9 +36,10 @@ async fn main() -> anyhow::Result<()> {
             let dns_resolver = HickoryDNSResolver {};
             show_domain(&dns_resolver, &domain).await?;
         }
-        Commands::Check { envelope_from, source_ip } => {
-
-        }
+        Commands::Check {
+            envelope_from,
+            source_ip,
+        } => {}
     }
     Ok(())
 }

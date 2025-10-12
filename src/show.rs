@@ -1,7 +1,8 @@
 #![allow(dead_code)]
 
 use crate::dns::DNSResolve;
-use crate::parsing::{Mechanism, SpfRecord, parse_spf_record, Qualifier, Domain};
+use crate::models::Mechanism;
+use crate::parsing::{Qualifier, SpfRecord, parse_spf_record};
 use std::collections::VecDeque;
 
 #[derive(Debug, PartialEq)]
@@ -23,7 +24,11 @@ struct State {
 
 impl State {
     fn new() -> State {
-        State { stack: VecDeque::new(), ref_count: 0, debug: false }
+        State {
+            stack: VecDeque::new(),
+            ref_count: 0,
+            debug: false,
+        }
     }
 
     fn debug(mut self) -> State {
@@ -40,10 +45,7 @@ impl State {
     }
 
     fn save(&mut self, frame: Frame, idx: usize) {
-        let frame = Frame {
-            idx,
-            ..frame
-        };
+        let frame = Frame { idx, ..frame };
         self.stack.push_back(frame.clone());
         println!("push: {frame}");
         self.print_stack();
@@ -51,13 +53,17 @@ impl State {
 
     fn pop(&mut self) -> Option<Frame> {
         let frame = self.stack.pop_back();
-        println!("pop: {:?}", frame.clone().and_then(|f| Some(f.to_string())));
+        if self.debug {
+            println!("pop: {:?}", frame.clone().and_then(|f| Some(f.to_string())));
+        }
         frame
     }
 
     fn print_stack(&self) {
-        for (idx, frame) in self.stack.iter().enumerate() {
-            println!("STACK[{idx}]: {}", frame);
+        if self.debug {
+            for (idx, frame) in self.stack.iter().enumerate() {
+                println!("STACK[{idx}]: {}", frame);
+            }
         }
     }
 }
@@ -99,30 +105,44 @@ pub async fn show_domain(resolver: &impl DNSResolve, domain: &str) -> anyhow::Re
             };
             match &dir.mechanism {
                 Mechanism::All => {
-                    steps.push(Step { level: frame.level, text: format!("Otherwise, it's a {result}.") });
-                },
-                Mechanism::Ip4 { addr, cidr} => {
+                    steps.push(Step {
+                        level: frame.level,
+                        text: format!("Otherwise, it's a {result}."),
+                    });
+                }
+                Mechanism::Ip4 { addr, cidr } => {
                     let mut range = addr.to_string();
                     if let Some(cidr) = cidr {
                         range += &format!("/{cidr}");
                     }
-                    let step = format!("{result} if the sender IPv4 address is in the range {range}.");
-                    steps.push(Step { level: frame.level, text: step });
-                },
-                Mechanism::Ip6 { addr, cidr} => {
+                    let step =
+                        format!("{result} if the sender IPv4 address is in the range {range}.");
+                    steps.push(Step {
+                        level: frame.level,
+                        text: step,
+                    });
+                }
+                Mechanism::Ip6 { addr, cidr } => {
                     let mut range = addr.to_string();
                     if let Some(cidr) = cidr {
                         range += &format!("/{cidr}");
                     }
-                    let step = format!("{result} if the sender IPv6 address is in the range {range}.");
-                    steps.push(Step { level: frame.level, text: step });
-                },
+                    let step =
+                        format!("{result} if the sender IPv6 address is in the range {range}.");
+                    steps.push(Step {
+                        level: frame.level,
+                        text: step,
+                    });
+                }
                 Mechanism::Include { domain } => {
                     if domain.has_macro() {
                         state.ref_count += 1;
                     } else {
                         let step = format!("{result} if \"{}\" is Pass.", domain.txt());
-                        steps.push(Step { level: frame.level, text: step });
+                        steps.push(Step {
+                            level: frame.level,
+                            text: step,
+                        });
                         state.save(frame.clone(), idx + 1);
                         lookup(&mut state, resolver, frame.level + 1, &domain.txt()).await?;
                         break;
@@ -137,7 +157,12 @@ pub async fn show_domain(resolver: &impl DNSResolve, domain: &str) -> anyhow::Re
     Ok(())
 }
 
-async fn lookup(state: &mut State, resolver: &impl DNSResolve, level: i32, domain: &str) -> anyhow::Result<SpfRecord> {
+async fn lookup(
+    state: &mut State,
+    resolver: &impl DNSResolve,
+    level: i32,
+    domain: &str,
+) -> anyhow::Result<SpfRecord> {
     state.ref_count += 1;
     println!("Lookup({}): {domain}", state.ref_count);
     let spf_rdata = resolver.find_spf_record(&domain).await?;

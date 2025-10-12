@@ -1,9 +1,9 @@
-use std::borrow::Cow;
 use super::directive::{Directive, parse_directive};
 use super::error::{Error, SyntaxError};
 use super::models::{ExpModifier, RedirectModifier};
 use super::modifier::{Modifier, parse_modifier};
 use regex::Regex;
+use std::borrow::Cow;
 use std::sync::LazyLock;
 
 static RE_SPACES: LazyLock<Regex> = LazyLock::new(|| Regex::new(" +").unwrap());
