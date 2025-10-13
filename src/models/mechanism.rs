@@ -33,7 +33,6 @@ impl Mechanism {
                 Cow::Owned(s)
             }
             Mechanism::Include { domain } => Cow::Owned(format!("include:{}", domain.txt())),
-            _ => Cow::Borrowed("???"),
         }
     }
 }

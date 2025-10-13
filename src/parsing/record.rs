@@ -1,7 +1,7 @@
-use super::directive::{Directive, parse_directive};
-use super::error::{Error, SyntaxError};
-use super::models::{ExpModifier, RedirectModifier};
+use super::directive::parse_directive;
+use super::error::SyntaxError;
 use super::modifier::{Modifier, parse_modifier};
+use crate::models::{Directive, ExpModifier, RedirectModifier};
 use regex::Regex;
 use std::borrow::Cow;
 use std::sync::LazyLock;

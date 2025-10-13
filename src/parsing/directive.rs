@@ -1,8 +1,7 @@
 use super::domain::parse_domain;
-use crate::models::Mechanism;
-use crate::parsing::error::{Error, SyntaxError};
+use crate::models::{Directive, Mechanism, Qualifier};
+use crate::parsing::error::SyntaxError;
 use regex::Regex;
-use std::borrow::Cow;
 use std::net::IpAddr;
 use std::sync::LazyLock;
 
@@ -11,40 +10,6 @@ static RE_IP4: LazyLock<Regex> =
 static RE_IP6: LazyLock<Regex> =
     LazyLock::new(|| Regex::new(r"(?i)ip6:([^/]+)(?:/(\d+))").unwrap());
 static RE_INCLUDE: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"(?i)^include:(.*)").unwrap());
-
-#[derive(Debug, PartialEq, Clone)]
-pub enum Qualifier {
-    Pass,
-    Fail,
-    Softfail,
-    Neutral,
-}
-
-impl Qualifier {
-    fn txt(&self) -> Cow<str> {
-        match self {
-            Qualifier::Pass => Cow::Borrowed("+"),
-            Qualifier::Fail => Cow::Borrowed("-"),
-            Qualifier::Softfail => Cow::Borrowed("~"),
-            Qualifier::Neutral => Cow::Borrowed("?"),
-        }
-    }
-}
-
-#[derive(Debug, PartialEq, Clone)]
-pub struct Directive {
-    pub qualifier: Qualifier,
-    pub mechanism: Mechanism,
-}
-
-impl Directive {
-    pub fn txt(&self) -> Cow<'_, str> {
-        let mut s = String::new();
-        s += &self.qualifier.txt();
-        s += &self.mechanism.txt();
-        Cow::Owned(s)
-    }
-}
 
 pub fn parse_directive(term: &str) -> Result<Directive, SyntaxError> {
     let mut pos = 0;

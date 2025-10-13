@@ -53,7 +53,7 @@ pub struct MacroExpand {
 }
 
 impl MacroExpand {
-    pub fn txt(&self) -> Cow<str> {
+    pub fn txt(&self) -> Cow<'_, str> {
         let mut s = String::new();
         s.push(self.letter.char());
         if let Some(count) = self.count {

@@ -1,7 +1,6 @@
 use super::error::SyntaxError;
 use crate::models::{Domain, Label, LabelFragment, MacroExpand, MacroLetter};
 use regex::{Match, Regex};
-use std::borrow::Cow;
 use std::collections::HashSet;
 use std::fmt::Debug;
 use std::sync::LazyLock;
@@ -94,7 +93,7 @@ impl Input {
         let save = self.pos;
         match parse(self) {
             Ok(r) => Some(r),
-            Err(err) => {
+            Err(_) => {
                 self.pos = save;
                 None
             }
@@ -149,7 +148,7 @@ fn parse_label(mat: &mut Input) -> Result<Label, SyntaxError> {
 fn parse_fragment(mat: &mut Input) -> Result<LabelFragment, SyntaxError> {
     if let Some(m) = mat.match_regex(&RE_MACRO_LITERAL) {
         Ok(LabelFragment::Literal(m.as_str().to_string()))
-    } else if let Some(m) = mat.match_str("%{") {
+    } else if let Some(_) = mat.match_str("%{") {
         // Macro
         let letter = match mat.take_char() {
             Some('s') => MacroLetter::S,
