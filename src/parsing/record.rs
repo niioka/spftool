@@ -19,15 +19,15 @@ impl SpfRecord {
     pub fn txt(&self) -> Cow<'_, str> {
         let mut s = "v=spf1".to_string();
         for d in &self.directives {
-            s.push_str(" ");
+            s.push(' ');
             s.push_str(&d.txt());
         }
         Cow::Owned(s)
     }
 }
 
-pub fn parse_spf_record(spf_record: &String) -> Result<SpfRecord, SyntaxError> {
-    let items: Vec<&str> = RE_SPACES.split(&spf_record).collect();
+pub fn parse_spf_record(spf_record: &str) -> Result<SpfRecord, SyntaxError> {
+    let items: Vec<&str> = RE_SPACES.split(spf_record).collect();
     let mut it = items.iter();
     match it.next() {
         None => return Err(SyntaxError("v=spf1 does not exist".to_string())),
@@ -39,7 +39,7 @@ pub fn parse_spf_record(spf_record: &String) -> Result<SpfRecord, SyntaxError> {
         }
     }
     let mut result = SpfRecord::default();
-    while let Some(item) = it.next() {
+    for item in it {
         if let Some(modifier) = parse_modifier(item) {
             match modifier {
                 Modifier::Redirect(redirect) => {

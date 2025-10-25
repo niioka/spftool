@@ -1,7 +1,7 @@
 use crate::models::Mechanism;
 use std::borrow::Cow;
 
-#[derive(Debug, PartialEq, Clone)]
+#[derive(Debug, Copy, PartialEq, Clone)]
 pub enum Qualifier {
     Pass,
     Fail,

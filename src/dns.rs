@@ -1,22 +1,10 @@
+use crate::commands::{DNSResolve, LookupError};
+use async_trait::async_trait;
 use hickory_resolver::{Resolver, proto::rr::RecordType};
-use thiserror::Error;
-
-#[derive(Error, Debug)]
-pub enum LookupError {
-    #[error("SPF record not found: {domain}")]
-    NotFound { domain: String },
-    #[error("found multiple SPF records")]
-    Duplicate(Vec<String>),
-    #[error("internal error occurred: {0}")]
-    Other(String),
-}
-
-pub trait DNSResolve {
-    async fn find_spf_record(&self, domain: &str) -> Result<String, LookupError>;
-}
 
 pub struct HickoryDNSResolver {}
 
+#[async_trait]
 impl DNSResolve for HickoryDNSResolver {
     /// Do not support RR Type=SPF(99).
     async fn find_spf_record(&self, domain: &str) -> Result<String, LookupError> {

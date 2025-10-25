@@ -31,9 +31,7 @@ impl From<UnknownModifier> for Modifier {
 }
 
 pub fn parse_modifier(text: &str) -> Option<Modifier> {
-    let Some(caps) = RE_MODIFIER.captures(text) else {
-        return None;
-    };
+    let caps = RE_MODIFIER.captures(text)?;
     let key: &str = &caps[1].to_lowercase();
     let domain = &caps[2];
     match key {

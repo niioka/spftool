@@ -1,13 +1,16 @@
 mod commands;
 mod dns;
+mod ipaddr;
 mod models;
 mod parsing;
 
+use crate::commands::check_host;
 use crate::dns::HickoryDNSResolver;
 use anyhow::Context;
 use clap::{Parser, Subcommand};
-use commands::CheckCommand;
+use commands::CheckPayload;
 use commands::show_domain;
+use std::sync::Arc;
 
 #[derive(Parser, Debug)]
 #[command(author, version, about)]
@@ -19,37 +22,43 @@ struct Cli {
 #[derive(Subcommand, Debug)]
 enum Commands {
     Show {
+        /// domain to show SPF record
         domain: String,
     },
     Check {
-        domain: String,
-        envelope_from: String,
-        source_ip: String,
+        /// HELO/EHLO domain or MAIL FROM address
+        #[arg(short, long)]
+        sender: String,
+        /// sender IP address
+        #[arg(short, long)]
+        ip: String,
+        /// domain to query SPF record for. default: <SENDER>
+        #[arg(short, long)]
+        domain: Option<String>,
     },
 }
 
 #[tokio::main]
 async fn main() -> anyhow::Result<()> {
     let args = Cli::parse();
+    let resolver = Arc::new(HickoryDNSResolver {});
     match args.command {
         Commands::Show { domain } => {
             validate_domain(&domain).context(format!("invalid domain: {domain}"))?;
-            let dns_resolver = HickoryDNSResolver {};
-            show_domain(&dns_resolver, &domain).await?;
+            show_domain(resolver, &domain).await?;
         }
         Commands::Check {
+            sender,
+            ip,
             domain,
-            envelope_from,
-            source_ip,
         } => {
-            let resolver = HickoryDNSResolver {};
-            let command = CheckCommand {
+            let payload = CheckPayload {
                 resolver,
-                domain,
-                source_ip,
-                envelope_from,
+                sender: sender.to_string(),
+                ip,
+                domain: domain.unwrap_or(sender.to_string()),
             };
-            command.execute().await
+            check_host(&payload).await?;
         }
     }
     Ok(())

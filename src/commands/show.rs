@@ -1,9 +1,9 @@
 #![allow(dead_code)]
 
-use crate::commands::state::State;
-use crate::dns::DNSResolve;
-use crate::models::{Mechanism, Qualifier};
-use crate::parsing::{SpfRecord, parse_spf_record};
+use super::base::DNSResolve;
+use crate::commands::state::{Frame, NextAction, State};
+use crate::models::{Directive, Mechanism, Qualifier};
+use std::sync::Arc;
 
 #[derive(Debug, PartialEq)]
 struct LintError(String);
@@ -21,93 +21,92 @@ struct Step {
     text: String,
 }
 
-pub async fn show_domain(resolver: &impl DNSResolve, domain: &str) -> anyhow::Result<()> {
-    let mut state = State::new();
+pub async fn show_domain(resolver: Arc<dyn DNSResolve>, domain: &str) -> anyhow::Result<()> {
+    let mut state = State::new(resolver);
     let mut steps: Vec<Step> = Vec::new();
 
-    lookup(&mut state, resolver, 0, domain).await?;
+    let record = state.lookup(domain).await?;
+    state.init(record);
 
     while let Some(frame) = state.pop() {
         for (idx, dir) in frame.record.directives.iter().enumerate() {
             if idx < frame.idx {
                 continue;
             }
-            let result = match dir.qualifier {
-                Qualifier::Pass => "Pass",
-                Qualifier::Fail => "Fail",
-                Qualifier::Neutral => "Neutral",
-                Qualifier::Softfail => "Softfail",
-            };
-            match &dir.mechanism {
-                Mechanism::All => {
-                    steps.push(Step {
-                        level: frame.level,
-                        text: format!("Otherwise, it's a {result}."),
-                    });
-                }
-                Mechanism::Ip4 { addr, cidr } => {
-                    let mut range = addr.to_string();
-                    if let Some(cidr) = cidr {
-                        range += &format!("/{cidr}");
-                    }
-                    let step =
-                        format!("{result} if the sender IPv4 address is in the range {range}.");
-                    steps.push(Step {
-                        level: frame.level,
-                        text: step,
-                    });
-                }
-                Mechanism::Ip6 { addr, cidr } => {
-                    let mut range = addr.to_string();
-                    if let Some(cidr) = cidr {
-                        range += &format!("/{cidr}");
-                    }
-                    let step =
-                        format!("{result} if the sender IPv6 address is in the range {range}.");
-                    steps.push(Step {
-                        level: frame.level,
-                        text: step,
-                    });
-                }
-                Mechanism::Include { domain } => {
-                    if domain.has_macro() {
-                        state.ref_count += 1;
-                    } else {
-                        let step = format!("{result} if \"{}\" is Pass.", domain.txt());
-                        steps.push(Step {
-                            level: frame.level,
-                            text: step,
-                        });
-                        state.save(frame.clone(), idx + 1);
-                        lookup(&mut state, resolver, frame.level + 1, &domain.txt()).await?;
-                        break;
-                    }
-                }
-                _ => {}
+            if let NextAction::Include(domain) =
+                handle_directive(&mut state, &frame, dir, &mut steps).await?
+            {
+                let record = state.lookup(&domain).await?;
+                state.include(&frame, record);
+                break;
             }
         }
     }
+
     println!("Total lookup count: {}", state.ref_count);
     print_steps(domain, &steps);
     Ok(())
 }
 
-async fn lookup(
+async fn handle_directive(
     state: &mut State,
-    resolver: &impl DNSResolve,
-    level: i32,
-    domain: &str,
-) -> anyhow::Result<SpfRecord> {
-    state.ref_count += 1;
-    println!("Lookup({}): {domain}", state.ref_count);
-    let spf_rdata = resolver.find_spf_record(&domain).await?;
-    println!("SPF record found: {}", spf_rdata);
-    let spf_record = parse_spf_record(&spf_rdata)?;
-    state.push(level, spf_record.clone(), 0);
-    Ok(SpfRecord::from(spf_record))
+    frame: &Frame,
+    dir: &Directive,
+    steps: &mut Vec<Step>,
+) -> anyhow::Result<NextAction> {
+    let result = match dir.qualifier {
+        Qualifier::Pass => "Pass",
+        Qualifier::Fail => "Fail",
+        Qualifier::Neutral => "Neutral",
+        Qualifier::Softfail => "Softfail",
+    };
+    match &dir.mechanism {
+        Mechanism::All => {
+            steps.push(Step {
+                level: frame.level,
+                text: format!("Otherwise, it's a {result}."),
+            });
+        }
+        Mechanism::Ip4 { addr, cidr } => {
+            let mut range = addr.to_string();
+            if let Some(cidr) = cidr {
+                range += &format!("/{cidr}");
+            }
+            let step = format!("{result} if the sender IPv4 address is in the range {range}.");
+            steps.push(Step {
+                level: frame.level,
+                text: step,
+            });
+        }
+        Mechanism::Ip6 { addr, cidr } => {
+            let mut range = addr.to_string();
+            if let Some(cidr) = cidr {
+                range += &format!("/{cidr}");
+            }
+            let step = format!("{result} if the sender IPv6 address is in the range {range}.");
+            steps.push(Step {
+                level: frame.level,
+                text: step,
+            });
+        }
+        Mechanism::Include { domain } => {
+            if domain.has_macro() {
+                state.ref_count += 1;
+            } else {
+                let step = format!("{result} if \"{}\" is Pass.", domain.txt());
+                steps.push(Step {
+                    level: frame.level,
+                    text: step,
+                });
+                return Ok(NextAction::Include(domain.txt().to_string()));
+            }
+        }
+        _ => {}
+    }
+    Ok(NextAction::Continue)
 }
 
-fn print_steps(domain: &str, steps: &Vec<Step>) {
+fn print_steps(domain: &str, steps: &[Step]) {
     println!("\nSPF Evaluation Steps ({domain})");
     for (_, step) in steps.iter().enumerate() {
         for _ in 0..step.level {

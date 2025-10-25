@@ -64,20 +64,23 @@ fn parse_mechanism(s: &str) -> Result<Mechanism, SyntaxError> {
 }
 
 fn parse_ip4_mechanism(addr: &str, cidr: Option<&str>) -> Result<Mechanism, SyntaxError> {
-    match addr.parse::<IpAddr>() {
-        Ok(addr) => {
-            if !addr.is_ipv4() {
-                return Err(SyntaxError(format!("invalid ip4 addr({addr})")));
-            }
-        }
-        Err(_) => return Err(SyntaxError("invalid ip4 address".to_string())),
+    let ip_addr = addr
+        .parse::<IpAddr>()
+        .map_err(|_| SyntaxError("invalid ip4 address".to_string()))?;
+    if !ip_addr.is_ipv4() {
+        return Err(SyntaxError(format!("invalid ip4 addr({addr})")));
     }
     let cidr = match cidr {
-        Some(cidr) => match cidr.parse::<i32>() {
-            Ok(v) if v <= 32 => Some(v),
-            Ok(_) => return Err(SyntaxError(format!("ip4 cidr must be <= 32 ({cidr})"))),
-            _ => return Err(SyntaxError(format!("ip4 cidr ({cidr})"))),
-        },
+        Some(cidr) => {
+            let v = cidr
+                .parse::<i32>()
+                .map_err(|_| SyntaxError(format!("ip4 cidr ({cidr})")))?;
+            if v <= 32 {
+                Some(v)
+            } else {
+                return Err(SyntaxError(format!("ip4 cidr must be <= 32 ({cidr})")));
+            }
+        }
         None => None,
     };
     Ok(Mechanism::Ip4 {

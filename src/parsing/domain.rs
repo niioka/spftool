@@ -34,7 +34,7 @@ pub fn parse_domain(s: &str) -> Result<Domain, SyntaxError> {
     loop {
         let label = mat.try_result(|m| {
             let label = parse_label(m)?;
-            if let None = m.match_str(".") {
+            if m.match_str(".").is_none() {
                 return Err(SyntaxError(format!(
                     "Expected a dot after the label({label})."
                 )));
@@ -148,7 +148,7 @@ fn parse_label(mat: &mut Input) -> Result<Label, SyntaxError> {
 fn parse_fragment(mat: &mut Input) -> Result<LabelFragment, SyntaxError> {
     if let Some(m) = mat.match_regex(&RE_MACRO_LITERAL) {
         Ok(LabelFragment::Literal(m.as_str().to_string()))
-    } else if let Some(_) = mat.match_str("%{") {
+    } else if mat.match_str("%{").is_some() {
         // Macro
         let letter = match mat.take_char() {
             Some('s') => MacroLetter::S,
@@ -170,12 +170,12 @@ fn parse_fragment(mat: &mut Input) -> Result<LabelFragment, SyntaxError> {
         let reverse = mat.match_str("r").is_some();
         let delimiters = mat
             .match_regex(&RE_DELIMITERS)
-            .and_then(|m| {
+            .map(|m| {
                 let mut visited = HashSet::new();
                 let result: Vec<char> = m.as_str().chars().filter(|&c| visited.insert(c)).collect();
-                Some(result)
+                result
             })
-            .unwrap_or(Vec::new());
+            .unwrap_or_default();
         if mat.match_str("}").is_none() {
             return Err(SyntaxError("expected }".to_string()));
         }
@@ -185,11 +185,11 @@ fn parse_fragment(mat: &mut Input) -> Result<LabelFragment, SyntaxError> {
             reverse,
             delimiters,
         }))
-    } else if let Some(_) = mat.match_str("%%") {
+    } else if mat.match_str("%%").is_some() {
         Ok(LabelFragment::Literal("%".to_string()))
-    } else if let Some(_) = mat.match_str("%_") {
+    } else if mat.match_str("%_").is_some() {
         Ok(LabelFragment::Literal(" ".to_string()))
-    } else if let Some(_) = mat.match_str("%-") {
+    } else if mat.match_str("%-").is_some() {
         Ok(LabelFragment::Literal("%20".to_string()))
     } else {
         Err(SyntaxError("expected macro or literal".to_string()))
