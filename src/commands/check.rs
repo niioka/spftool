@@ -13,19 +13,46 @@ pub struct CheckPayload {
     pub debug: bool,
 }
 
+impl std::fmt::Debug for CheckPayload {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("CheckPayload")
+            .field("sender", &self.sender)
+            .field("ip", &self.ip)
+            .field("domain", &self.domain)
+            .field("debug", &self.debug)
+            .finish()
+    }
+}
+
+impl PartialEq for CheckPayload {
+    fn eq(&self, other: &Self) -> bool {
+        self.sender == other.sender
+            && self.ip == other.ip
+            && self.domain == other.domain
+            && self.debug == other.debug
+    }
+}
+
 pub async fn check_host(payload: &CheckPayload) -> anyhow::Result<()> {
     let mut state = State::new(payload.resolver.clone()).with_debug(payload.debug);
 
     let record = state.lookup(&payload.domain).await?;
     state.init(record);
 
+    check_host_with_state(&mut state, payload).await
+}
+
+pub async fn check_host_with_state(
+    state: &mut State,
+    payload: &CheckPayload,
+) -> anyhow::Result<()> {
     while let Some(frame) = state.pop() {
         for (idx, dir) in frame.continue_directives() {
             let frame = frame.clone().with_index(idx);
             if payload.debug {
                 println!("EVALUATE[{}.{}] {}", frame.level, idx, dir.txt());
             }
-            match evaluate_directive(&mut state, payload, dir) {
+            match evaluate_directive(state, payload, dir) {
                 Action::Determine(qualifier) => {
                     state.last_result = Some(qualifier);
                     if state.empty() {
@@ -46,8 +73,7 @@ pub async fn check_host(payload: &CheckPayload) -> anyhow::Result<()> {
                     return Ok(());
                 }
                 Action::PermErr(message) => {
-                    println!("Result: permerr");
-                    println!("Message: {}", message);
+                    print_permerr(&message);
                     return Ok(());
                 }
             }
@@ -136,4 +162,9 @@ fn print_result(result: &Qualifier) {
         Qualifier::Softfail => println!("Result: softail"),
         Qualifier::Neutral => println!("Result: neutral"),
     }
+}
+
+pub fn print_permerr(reason: &str) {
+    println!("Result: permerr");
+    println!("Reason: {}", reason);
 }

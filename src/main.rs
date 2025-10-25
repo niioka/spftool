@@ -4,7 +4,7 @@ mod ipaddr;
 mod models;
 mod parsing;
 
-use crate::commands::check_host;
+use crate::commands::{SimulatePayload, check_host, simulate};
 use crate::dns::HickoryDNSResolver;
 use anyhow::Context;
 use clap::{Parser, Subcommand};
@@ -31,14 +31,20 @@ enum Commands {
     },
     Check {
         /// HELO/EHLO domain or MAIL FROM address
-        #[arg(short, long)]
         sender: String,
         /// Sender IP address
-        #[arg(short, long)]
         ip: String,
         /// Domain to query SPF record for. default: <SENDER>
         #[arg(short, long)]
         domain: Option<String>,
+        #[arg(long)]
+        debug: bool,
+    },
+    Simulate {
+        /// HELO/EHLO domain or MAIL FROM address
+        record: String,
+        /// Sender IP address
+        ip: String,
         #[arg(long)]
         debug: bool,
     },
@@ -70,6 +76,18 @@ async fn main() -> anyhow::Result<()> {
                 debug,
             };
             check_host(&payload).await?;
+        }
+        Commands::Simulate { record, ip, debug } => {
+            let ip = ip
+                .parse::<IpAddr>()
+                .map_err(|_| anyhow::anyhow!("`ip` must be a IP v4/v6 address (ip={})", ip))?;
+            let payload = SimulatePayload {
+                resolver,
+                record,
+                ip,
+                debug,
+            };
+            simulate(&payload).await?;
         }
     }
     Ok(())

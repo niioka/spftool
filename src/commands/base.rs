@@ -1,4 +1,5 @@
 use async_trait::async_trait;
+use std::fmt::Debug;
 use thiserror::Error;
 
 #[derive(Error, Debug)]
