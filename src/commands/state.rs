@@ -1,5 +1,5 @@
 use crate::commands::DNSResolve;
-use crate::models::Directive;
+use crate::models::{Directive, Mechanism, Qualifier};
 use crate::parsing::{SpfRecord, parse_spf_record};
 use std::collections::VecDeque;
 use std::sync::Arc;
@@ -8,6 +8,7 @@ pub struct State {
     debug: bool,
     pub ref_count: i32,
     stack: VecDeque<Frame>,
+    pub last_result: Option<Qualifier>,
     resolver: Arc<dyn DNSResolve>,
 }
 
@@ -16,21 +17,39 @@ impl State {
         State {
             stack: VecDeque::new(),
             ref_count: 0,
+            last_result: None,
             resolver,
             debug: false,
         }
     }
 
-    pub fn debug(mut self) -> State {
-        self.debug = true;
+    pub fn with_debug(mut self, debug: bool) -> State {
+        self.debug = debug;
         self
+    }
+
+    pub fn empty(&self) -> bool {
+        self.stack.is_empty()
+    }
+
+    pub fn has_parent_include(&self) -> bool {
+        let top = match self.stack.back() {
+            Some(frame) => frame,
+            None => return false,
+        };
+
+        let curr = match top.curr() {
+            Some(d) => d,
+            None => return false,
+        };
+        matches!(curr.mechanism, Mechanism::Include { domain: _ })
     }
 
     pub fn init(&mut self, record: SpfRecord) {
         let frame = Frame {
             level: 0,
             record,
-            idx: 0,
+            idx: None,
         };
         self.stack.push_back(frame.clone());
         if self.debug {
@@ -39,12 +58,16 @@ impl State {
         }
     }
 
+    pub fn push(&mut self, frame: &Frame) {
+        self.stack.push_back(frame.clone());
+    }
+
     pub fn include(&mut self, curr: &Frame, record: SpfRecord) {
         self.stack.push_back(curr.clone());
         self.stack.push_back(Frame {
             level: curr.level + 1,
             record,
-            idx: 0,
+            idx: None,
         });
         if self.debug {
             println!("push: {curr}");
@@ -82,26 +105,84 @@ impl State {
 pub struct Frame {
     pub level: i32,
     pub record: SpfRecord,
-    pub idx: usize,
+    pub idx: Option<usize>,
 }
 
 impl Frame {
-    pub fn with_index(self, idx: usize) -> Frame {
-        Frame { idx, ..self }
+    pub fn with_index(mut self, idx: usize) -> Self {
+        self.idx = Some(idx);
+        self
     }
 
-    pub fn directives(&self) -> impl Iterator<Item = (usize, &Directive)> {
-        self.record.directives.iter().enumerate().skip(self.idx)
+    pub fn curr(&self) -> Option<&Directive> {
+        match self.idx {
+            Some(idx) => self.record.directives.get(idx),
+            None => None,
+        }
+    }
+
+    pub fn continue_directives(&self) -> impl Iterator<Item = (usize, &Directive)> {
+        let start = match self.idx {
+            Some(idx) => idx + 1,
+            None => 0,
+        };
+        self.record.directives.iter().enumerate().skip(start)
     }
 }
 
 impl std::fmt::Display for Frame {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        write!(f, "{} \"{}\" {}", self.level, self.record.txt(), self.idx)
+        write!(f, "{} \"{}\" {:?}", self.level, self.record.txt(), self.idx)
     }
 }
 
 pub enum NextAction {
     Continue,
     Include(String),
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::commands::LookupError;
+    use async_trait::async_trait;
+
+    struct ResolverStub {}
+
+    #[async_trait]
+    impl DNSResolve for ResolverStub {
+        async fn find_spf_record(&self, domain: &str) -> Result<String, LookupError> {
+            Err(LookupError::Other("not implemented".to_string()))
+        }
+    }
+
+    #[test]
+    fn test_include() {
+        let resolver = Arc::new(ResolverStub {});
+        let mut state = State::new(resolver.clone());
+        state.include(
+            &Frame {
+                level: 0,
+                record: Default::default(),
+                idx: Some(2),
+            },
+            Default::default(),
+        );
+        assert_eq!(
+            state.pop(),
+            Some(Frame {
+                level: 1,
+                record: Default::default(),
+                idx: Some(0)
+            })
+        );
+        assert_eq!(
+            state.pop(),
+            Some(Frame {
+                level: 0,
+                record: Default::default(),
+                idx: Some(2)
+            })
+        );
+    }
 }

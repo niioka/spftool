@@ -21,17 +21,22 @@ struct Step {
     text: String,
 }
 
-pub async fn show_domain(resolver: Arc<dyn DNSResolve>, domain: &str) -> anyhow::Result<()> {
-    let mut state = State::new(resolver);
+pub async fn show_domain(
+    resolver: Arc<dyn DNSResolve>,
+    domain: &str,
+    debug: bool,
+) -> anyhow::Result<()> {
+    let mut state = State::new(resolver).with_debug(debug);
     let mut steps: Vec<Step> = Vec::new();
 
     let record = state.lookup(domain).await?;
     state.init(record);
 
     while let Some(frame) = state.pop() {
-        for (idx, dir) in frame.record.directives.iter().enumerate() {
-            if idx < frame.idx {
-                continue;
+        for (idx, dir) in frame.continue_directives() {
+            let frame = frame.clone().with_index(idx);
+            if debug {
+                println!("SHOW[{}.{}] {}", frame.level, idx, dir.txt());
             }
             if let NextAction::Include(domain) =
                 handle_directive(&mut state, &frame, dir, &mut steps).await?
@@ -64,26 +69,29 @@ async fn handle_directive(
         Mechanism::All => {
             steps.push(Step {
                 level: frame.level,
-                text: format!("Otherwise, it's a {result}."),
+                text: format!(
+                    "{}. Otherwise, it's a {result}.",
+                    frame.idx.unwrap_or(0) + 1
+                ),
             });
         }
-        Mechanism::Ip4 { addr, cidr } => {
-            let mut range = addr.to_string();
-            if let Some(cidr) = cidr {
-                range += &format!("/{cidr}");
-            }
-            let step = format!("{result} if the sender IPv4 address is in the range {range}.");
+        Mechanism::Ip4(subnet) => {
+            let step = format!(
+                "{}. {result} if a sender IPv4 address is in the range {}.",
+                frame.idx.unwrap_or(0) + 1,
+                subnet.to_string()
+            );
             steps.push(Step {
                 level: frame.level,
                 text: step,
             });
         }
-        Mechanism::Ip6 { addr, cidr } => {
-            let mut range = addr.to_string();
-            if let Some(cidr) = cidr {
-                range += &format!("/{cidr}");
-            }
-            let step = format!("{result} if the sender IPv6 address is in the range {range}.");
+        Mechanism::Ip6(subnet) => {
+            let step = format!(
+                "{}. {result} if a sender IPv6 address is in the range {}.",
+                frame.idx.unwrap_or(0) + 1,
+                subnet.to_string()
+            );
             steps.push(Step {
                 level: frame.level,
                 text: step,
@@ -93,7 +101,12 @@ async fn handle_directive(
             if domain.has_macro() {
                 state.ref_count += 1;
             } else {
-                let step = format!("{result} if \"{}\" is Pass.", domain.txt());
+                let step = format!(
+                    "{}. {result} if \"{}\" is Pass.\n   {} steps:",
+                    frame.idx.unwrap_or(0) + 1,
+                    domain.txt(),
+                    domain.txt()
+                );
                 steps.push(Step {
                     level: frame.level,
                     text: step,
@@ -107,11 +120,13 @@ async fn handle_directive(
 }
 
 fn print_steps(domain: &str, steps: &[Step]) {
-    println!("\nSPF Evaluation Steps ({domain})");
+    println!("\nSPF EVALUATION STEPS ({domain})");
     for (_, step) in steps.iter().enumerate() {
-        for _ in 0..step.level {
-            print!("  ");
-        }
-        println!("- {}", step.text);
+        step.text.split("\n").for_each(|line| {
+            for _ in 0..step.level {
+                print!("    ");
+            }
+            println!("{}", line);
+        });
     }
 }

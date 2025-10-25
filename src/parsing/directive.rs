@@ -1,14 +1,15 @@
 use super::domain::parse_domain;
+use crate::ipaddr::{Ipv4Subnet, Ipv6Subnet};
 use crate::models::{Directive, Mechanism, Qualifier};
 use crate::parsing::error::SyntaxError;
 use regex::Regex;
-use std::net::IpAddr;
+use std::net::{Ipv4Addr, Ipv6Addr};
 use std::sync::LazyLock;
 
 static RE_IP4: LazyLock<Regex> =
     LazyLock::new(|| Regex::new(r"(?i)ip4:([^/]+)(?:/(\d+))?").unwrap());
 static RE_IP6: LazyLock<Regex> =
-    LazyLock::new(|| Regex::new(r"(?i)ip6:([^/]+)(?:/(\d+))").unwrap());
+    LazyLock::new(|| Regex::new(r"(?i)ip6:([^/]+)(?:/(\d+))?").unwrap());
 static RE_INCLUDE: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"(?i)^include:(.*)").unwrap());
 
 pub fn parse_directive(term: &str) -> Result<Directive, SyntaxError> {
@@ -65,15 +66,12 @@ fn parse_mechanism(s: &str) -> Result<Mechanism, SyntaxError> {
 
 fn parse_ip4_mechanism(addr: &str, cidr: Option<&str>) -> Result<Mechanism, SyntaxError> {
     let ip_addr = addr
-        .parse::<IpAddr>()
+        .parse::<Ipv4Addr>()
         .map_err(|_| SyntaxError("invalid ip4 address".to_string()))?;
-    if !ip_addr.is_ipv4() {
-        return Err(SyntaxError(format!("invalid ip4 addr({addr})")));
-    }
     let cidr = match cidr {
         Some(cidr) => {
             let v = cidr
-                .parse::<i32>()
+                .parse::<u8>()
                 .map_err(|_| SyntaxError(format!("ip4 cidr ({cidr})")))?;
             if v <= 32 {
                 Some(v)
@@ -83,33 +81,26 @@ fn parse_ip4_mechanism(addr: &str, cidr: Option<&str>) -> Result<Mechanism, Synt
         }
         None => None,
     };
-    Ok(Mechanism::Ip4 {
-        addr: addr.to_string(),
-        cidr,
-    })
+    Ok(Mechanism::Ip4(
+        Ipv4Subnet::new(ip_addr, cidr.unwrap_or(32)).map_err(|e| SyntaxError(format!("{}", e)))?,
+    ))
 }
 
 fn parse_ip6_mechanism(addr: &str, cidr: Option<&str>) -> Result<Mechanism, SyntaxError> {
-    match addr.parse::<IpAddr>() {
-        Ok(addr) => {
-            if !addr.is_ipv6() {
-                return Err(SyntaxError(format!("invalid ip6 address({addr})")));
-            }
-        }
-        Err(_) => return Err(SyntaxError("invalid ip6 address".to_string())),
-    }
+    let addr = addr
+        .parse::<Ipv6Addr>()
+        .map_err(|_| SyntaxError(format!("invalid ip6 address ({addr})").to_string()))?;
     let cidr = match cidr {
-        Some(cidr) => match cidr.parse::<i32>() {
-            Ok(v) if v <= 128 => Some(v),
+        Some(cidr) => match cidr.parse::<u8>() {
+            Ok(v) if v <= 128 => v,
             Ok(_) => return Err(SyntaxError(format!("cidr must be <= 128 ({cidr})"))),
             _ => return Err(SyntaxError(format!("invalid cidr ({cidr})"))),
         },
-        None => None,
+        None => 128,
     };
-    Ok(Mechanism::Ip6 {
-        addr: addr.to_string(),
-        cidr,
-    })
+    Ok(Mechanism::Ip6(
+        Ipv6Subnet::new(addr, cidr).map_err(|e| SyntaxError(format!("{}", e)))?,
+    ))
 }
 
 #[cfg(test)]
@@ -130,10 +121,7 @@ mod tests {
             parse_directive("ip4:192.168.0.1"),
             Ok(Directive {
                 qualifier: Qualifier::Pass,
-                mechanism: Mechanism::Ip4 {
-                    addr: "192.168.0.1".to_string(),
-                    cidr: None
-                }
+                mechanism: Mechanism::Ip4("192.168.0.1/32".parse().unwrap()),
             })
         );
         assert_eq!(
@@ -151,10 +139,7 @@ mod tests {
     fn test_parse_mechanism() {
         assert_eq!(
             parse_mechanism("ip4:11.22.33.44"),
-            Ok(Mechanism::Ip4 {
-                addr: "11.22.33.44".to_string(),
-                cidr: None
-            })
+            Ok(Mechanism::Ip4("11.22.33.44".parse().unwrap()))
         );
     }
 }

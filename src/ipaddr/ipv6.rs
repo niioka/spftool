@@ -16,8 +16,8 @@ impl Ipv6Subnet {
         Ok(Ipv6Subnet { network, prefix })
     }
 
-    pub fn contains(&self, target: Ipv6Addr) -> bool {
-        let target_u128 = u128::from(target);
+    pub fn contains(&self, target: &Ipv6Addr) -> bool {
+        let target_u128 = u128::from(*target);
         let network_u128 = u128::from(self.network);
         let mask = if self.prefix == 0 {
             0
@@ -25,6 +25,12 @@ impl Ipv6Subnet {
             u128::MAX << (128 - self.prefix)
         };
         (network_u128 & mask) == (target_u128 & mask)
+    }
+}
+
+impl std::fmt::Display for Ipv6Subnet {
+    fn fmt(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
+        write!(f, "{}/{}", self.network, self.prefix)
     }
 }
 
@@ -62,6 +68,28 @@ mod tests {
         assert_eq!(
             "2001:4860:4000::/36".parse::<Ipv6Subnet>().unwrap(),
             Ipv6Subnet::new("2001:4860:4000::".parse().unwrap(), 36).unwrap()
+        );
+    }
+
+    #[test]
+    fn test_contains() {
+        let subnet1 = "2001:4860:4000::/36".parse::<Ipv6Subnet>().unwrap();
+        assert_eq!(subnet1.contains(&"2001:4860:4000::".parse().unwrap()), true);
+        assert_eq!(
+            subnet1.contains(&"2001:4860:4000::1".parse().unwrap()),
+            true,
+        );
+        assert_eq!(
+            subnet1.contains(&"2001:4860:4fff:ffff:ffff:ffff:ffff:ffff".parse().unwrap()),
+            true,
+        );
+        assert_eq!(
+            subnet1.contains(&"2001:4860:3999:ffff:ffff:ffff:ffff:ffff".parse().unwrap()),
+            false
+        );
+        assert_eq!(
+            subnet1.contains(&"2001:4860:5000::".parse().unwrap()),
+            false,
         );
     }
 }

@@ -16,8 +16,15 @@ impl Ipv4Subnet {
         Ok(Ipv4Subnet { network, prefix })
     }
 
-    pub fn contains(&self, target: Ipv4Addr) -> bool {
-        let target_u32 = u32::from(target);
+    pub fn one(ip: Ipv4Addr) -> Self {
+        Ipv4Subnet {
+            network: ip,
+            prefix: 32,
+        }
+    }
+
+    pub fn contains(&self, target: &Ipv4Addr) -> bool {
+        let target_u32 = u32::from(*target);
         let network_u32 = u32::from(self.network);
         let mask = if self.prefix == 0 {
             0
@@ -86,10 +93,10 @@ mod tests {
     #[test]
     fn test_contains() {
         let subnet = Ipv4Subnet::new("192.168.0.0".parse().unwrap(), 24).unwrap();
-        assert_eq!(subnet.contains("192.168.0.1".parse().unwrap()), true);
-        assert_eq!(subnet.contains("192.168.0.2".parse().unwrap()), true);
-        assert_eq!(subnet.contains("192.168.0.255".parse().unwrap()), true);
-        assert_eq!(subnet.contains("192.167.0.255".parse().unwrap()), false);
-        assert_eq!(subnet.contains("192.168.1.1".parse().unwrap()), false);
+        assert_eq!(subnet.contains(&"192.168.0.1".parse().unwrap()), true);
+        assert_eq!(subnet.contains(&"192.168.0.2".parse().unwrap()), true);
+        assert_eq!(subnet.contains(&"192.168.0.255".parse().unwrap()), true);
+        assert_eq!(subnet.contains(&"192.167.0.255".parse().unwrap()), false);
+        assert_eq!(subnet.contains(&"192.168.1.1".parse().unwrap()), false);
     }
 }

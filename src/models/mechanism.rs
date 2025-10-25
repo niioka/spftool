@@ -1,4 +1,5 @@
 use super::Domain;
+use crate::ipaddr::{Ipv4Subnet, Ipv6Subnet};
 use std::borrow::Cow;
 
 #[derive(Debug, PartialEq, Clone)]
@@ -6,8 +7,8 @@ use std::borrow::Cow;
 pub enum Mechanism {
     All,
     Mx,
-    Ip4 { addr: String, cidr: Option<i32> },
-    Ip6 { addr: String, cidr: Option<i32> },
+    Ip4(Ipv4Subnet),
+    Ip6(Ipv6Subnet),
     Include { domain: Domain },
 }
 
@@ -16,22 +17,8 @@ impl Mechanism {
         match self {
             Mechanism::All => Cow::Borrowed("all"),
             Mechanism::Mx => Cow::Borrowed("mx"),
-            Mechanism::Ip4 { addr, cidr } => {
-                let mut s = "ip4:".to_string();
-                s += addr;
-                if let Some(cidr) = cidr {
-                    s += &format!("/{cidr}");
-                }
-                Cow::Owned(s)
-            }
-            Mechanism::Ip6 { addr, cidr } => {
-                let mut s = "ip6:".to_string();
-                s += addr;
-                if let Some(cidr) = cidr {
-                    s += &format!("/{cidr}");
-                }
-                Cow::Owned(s)
-            }
+            Mechanism::Ip4(subnet) => Cow::Owned(subnet.to_string()),
+            Mechanism::Ip6(subnet) => Cow::Owned(subnet.to_string()),
             Mechanism::Include { domain } => Cow::Owned(format!("include:{}", domain.txt())),
         }
     }

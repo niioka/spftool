@@ -54,6 +54,7 @@ pub fn parse_domain(s: &str) -> Result<Domain, SyntaxError> {
             ));
         }
     };
+    mat.match_str(".");
     labels.push(toplabel);
     Ok(Domain(labels))
 }
@@ -209,15 +210,15 @@ mod tests {
         );
         assert_eq!(
             parse_domain("%{i}.spf.example.com"),
-            Ok(Domain(vec![
-                Label(vec![LabelFragment::Macro(MacroExpand {
+            Ok(Domain::new(&[
+                Label::new(&[LabelFragment::Macro(MacroExpand {
                     letter: MacroLetter::I,
                     count: None,
                     reverse: false,
                     delimiters: vec![]
                 })]),
                 Label::literal("spf"),
-                Label::literal("example"),
+                Label::literal("examples"),
                 Label::literal("com"),
             ]))
         );

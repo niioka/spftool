@@ -16,6 +16,10 @@ pub struct SpfRecord {
 }
 
 impl SpfRecord {
+    pub fn get(&self, index: usize) -> Option<&Directive> {
+        self.directives.get(index)
+    }
+
     pub fn txt(&self) -> Cow<'_, str> {
         let mut s = "v=spf1".to_string();
         for d in &self.directives {

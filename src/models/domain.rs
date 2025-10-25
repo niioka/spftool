@@ -110,6 +110,10 @@ impl std::fmt::Display for LabelFragment {
 pub struct Label(pub Vec<LabelFragment>);
 
 impl Label {
+    pub fn new(fragments: &[LabelFragment]) -> Self {
+        Label(fragments.to_vec())
+    }
+
     pub fn literal(s: &str) -> Self {
         Label(vec![LabelFragment::Literal(s.to_string())])
     }
@@ -143,6 +147,10 @@ impl std::fmt::Display for Label {
 pub struct Domain(pub Vec<Label>);
 
 impl Domain {
+    pub fn new(domain: &[Label]) -> Self {
+        Domain(domain.to_vec())
+    }
+
     pub fn with_literals(literals: &[&str]) -> Self {
         let labels: Vec<Label> = literals.iter().map(|l| Label::literal(l)).collect();
         Self(labels)
