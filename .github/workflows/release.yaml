@@ -31,6 +31,6 @@ jobs:
         uses: docker/build-push-action@v6
         with:
           push: true
-          tags: ghcr.io/${{ github.repository }}/mycli:latest
+          tags: ghcr.io/${{ github.repository }}/spftool:latest
           platforms: linux/amd64,linux/arm64
           file: Dockerfile
