@@ -24,6 +24,10 @@ impl DNSResolve for HickoryDNSResolver {
             _ => Err(LookupError::Duplicate(spf_records)),
         }
     }
+
+    async fn exists(&self, domain: &str) -> Result<bool, LookupError> {
+        todo!()
+    }
 }
 
 async fn lookup_txt_records(domain: &str) -> Result<Vec<String>, LookupError> {

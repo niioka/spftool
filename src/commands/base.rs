@@ -15,4 +15,5 @@ pub enum LookupError {
 #[async_trait]
 pub trait DNSResolve {
     async fn find_spf_record(&self, domain: &str) -> Result<String, LookupError>;
+    async fn exists(&self, domain: &str) -> Result<bool, LookupError>;
 }

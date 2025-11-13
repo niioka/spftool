@@ -11,6 +11,7 @@ static RE_IP4: LazyLock<Regex> =
 static RE_IP6: LazyLock<Regex> =
     LazyLock::new(|| Regex::new(r"(?i)ip6:([^/]+)(?:/(\d+))?").unwrap());
 static RE_INCLUDE: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"(?i)^include:(.*)").unwrap());
+static RE_EXISTS: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"(?i)^exists:(.*)").unwrap());
 
 pub fn parse_directive(term: &str) -> Result<Directive, SyntaxError> {
     let mut pos = 0;
@@ -57,6 +58,10 @@ fn parse_mechanism(s: &str) -> Result<Mechanism, SyntaxError> {
         let domain = caps.get(1).map_or("", |v| v.as_str());
         let domain = parse_domain(domain)?;
         Ok(Mechanism::Include { domain })
+    } else if let Some(caps) = RE_EXISTS.captures(s) {
+        let domain = caps.get(1).map_or("", |v| v.as_str());
+        let domain = parse_domain(domain)?;
+        Ok(Mechanism::Exists(domain))
     } else {
         Err(SyntaxError(
             format!("Unhandlable mechanism ({s})").to_string(),

@@ -76,14 +76,16 @@ async fn handle_directive(
             });
         }
         Mechanism::Ip4(subnet) => {
-            let step = format!(
-                "{}. {result} if a sender IPv4 address is in the range {}.",
-                frame.idx.unwrap_or(0) + 1,
-                subnet.to_string()
-            );
+            let mut message = String::new();
+            message += format!("{}. {result} if a sender IPv4 address is ", frame.idx.unwrap_or(0) + 1).as_str();
+            if subnet.is_one() {
+                message += format!("{}.", subnet.display_string()).as_str();
+            } else {
+                message += format!("in the range {}.", subnet.display_string()).as_str();
+            }
             steps.push(Step {
                 level: frame.level,
-                text: step,
+                text: message.to_string(),
             });
         }
         Mechanism::Ip6(subnet) => {
@@ -99,10 +101,19 @@ async fn handle_directive(
         }
         Mechanism::Include { domain } => {
             if domain.has_macro() {
+                let step = format!(
+                    "{}. {result} if \"{}\" steps is Pass.",
+                    frame.idx.unwrap_or(0) + 1,
+                    domain.txt()
+                );
+                steps.push(Step {
+                    level: frame.level,
+                    text: step,
+                });
                 state.ref_count += 1;
             } else {
                 let step = format!(
-                    "{}. {result} if \"{}\" is Pass.\n   {} steps:",
+                    "{}. {result} if \"{}\" steps is Pass.\n   [{} steps]",
                     frame.idx.unwrap_or(0) + 1,
                     domain.txt(),
                     domain.txt()
@@ -113,6 +124,13 @@ async fn handle_directive(
                 });
                 return Ok(NextAction::Include(domain.txt().to_string()));
             }
+        }
+        Mechanism::Exists(domain) => {
+            let message = format!("{}. {result} if \"{}\" exists.", frame.idx.unwrap_or(0) + 1, domain.txt());
+            steps.push(Step {
+                level: frame.level,
+                text: message,
+            });
         }
         _ => {}
     }

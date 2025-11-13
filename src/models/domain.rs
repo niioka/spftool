@@ -27,7 +27,7 @@ pub enum MacroLetter {
 }
 
 impl MacroLetter {
-    fn char(&self) -> char {
+    pub fn char(&self) -> char {
         match self {
             MacroLetter::S => 's',
             MacroLetter::L => 'l',
@@ -55,6 +55,7 @@ pub struct MacroExpand {
 impl MacroExpand {
     pub fn txt(&self) -> Cow<'_, str> {
         let mut s = String::new();
+        s += "%{";
         s.push(self.letter.char());
         if let Some(count) = self.count {
             s.push_str(count.to_string().as_str());
@@ -63,6 +64,7 @@ impl MacroExpand {
             s.push('r');
         }
         s.push_str(&self.delimiters.iter().collect::<String>());
+        s += "}";
         Cow::Owned(s)
     }
 }

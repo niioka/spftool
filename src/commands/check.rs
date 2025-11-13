@@ -2,8 +2,9 @@ use super::base::DNSResolve;
 use crate::commands::state::State;
 use crate::ipaddr::{Ipv4Subnet, Ipv6Subnet};
 use crate::models::{Directive, Mechanism, Qualifier};
-use std::net::{IpAddr, Ipv4Addr};
+use std::net::IpAddr;
 use std::sync::Arc;
+use crate::commands::macrocontext::MacroContext;
 
 pub struct CheckPayload {
     pub resolver: Arc<dyn DNSResolve>,
@@ -46,13 +47,14 @@ pub async fn check_host_with_state(
     state: &mut State,
     payload: &CheckPayload,
 ) -> anyhow::Result<()> {
+    let macro_context = MacroContext::new(&payload.ip, &payload.sender, &payload.domain);
     while let Some(frame) = state.pop() {
         for (idx, dir) in frame.continue_directives() {
             let frame = frame.clone().with_index(idx);
             if payload.debug {
                 println!("EVALUATE[{}.{}] {}", frame.level, idx, dir.txt());
             }
-            match evaluate_directive(state, payload, dir) {
+            match evaluate_directive(state, &macro_context, payload, dir) {
                 Action::Determine(qualifier) => {
                     state.last_result = Some(qualifier);
                     if state.empty() {
@@ -66,10 +68,20 @@ pub async fn check_host_with_state(
                     let record = state.lookup(&domain).await?;
                     state.include(&frame, record);
                     break;
-                }
+                },
+                Action::Exists(domain, qualifier) => {
+                    // state.lookup(&domain).await?;
+                    // if record
+                    // back_frames(state, &qualifier);
+                    // if state.empty() {
+                    //     print_result(&qualifier);
+                    //     return Ok(());
+                    // }
+                    break;
+                },
                 Action::TempErr(message) => {
                     println!("Result: temperr");
-                    println!("Message: {}", message);
+                    println!("Reason: {}", message);
                     return Ok(());
                 }
                 Action::PermErr(message) => {
@@ -86,12 +98,13 @@ pub async fn check_host_with_state(
 enum Action {
     Continue,
     Include(String),
+    Exists(String, Qualifier),
     Determine(Qualifier),
     TempErr(String),
     PermErr(String),
 }
 
-fn evaluate_directive(state: &mut State, payload: &CheckPayload, dir: &Directive) -> Action {
+fn evaluate_directive(state: &mut State, macro_ctx: &MacroContext, payload: &CheckPayload, dir: &Directive) -> Action {
     match &dir.mechanism {
         Mechanism::All => Action::Determine(dir.qualifier),
         Mechanism::Ip4(subnet) => {
@@ -106,7 +119,18 @@ fn evaluate_directive(state: &mut State, payload: &CheckPayload, dir: &Directive
             }
             back_frames(state, &dir.qualifier)
         }
-        Mechanism::Include { domain } => Action::Include(domain.txt().to_string()),
+        Mechanism::Include { domain } => {
+            match macro_ctx.expand(domain) {
+                Ok(domain) => Action::Include(domain),
+                Err(err) => Action::PermErr(format!("unhandlable include: {}", err.to_string())),
+            }
+        },
+        Mechanism::Exists(domain) => {
+            match macro_ctx.expand(domain) {
+                Ok(domain) => Action::Exists(domain, dir.qualifier),
+                Err(err) => Action::PermErr(format!("unhandlable exists: {}", err.to_string())),
+            }
+        },
         _ => Action::PermErr(format!("unimplemented directive: {}", dir.txt()).into()),
     }
 }

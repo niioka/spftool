@@ -33,6 +33,18 @@ impl Ipv4Subnet {
         };
         (network_u32 & mask) == (target_u32 & mask)
     }
+
+    pub fn display_string(&self) -> String {
+        if self.is_one() {
+            self.network.to_string()
+        } else {
+            self.to_string()
+        }
+    }
+
+    pub fn is_one(&self) -> bool {
+        self.prefix == 32
+    }
 }
 
 impl std::fmt::Display for Ipv4Subnet {

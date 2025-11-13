@@ -154,6 +154,10 @@ mod tests {
         async fn find_spf_record(&self, domain: &str) -> Result<String, LookupError> {
             Err(LookupError::Other("not implemented".to_string()))
         }
+
+        async fn exists(&self, domain: &str) -> Result<bool, LookupError> {
+            Ok(true)
+        }
     }
 
     #[test]

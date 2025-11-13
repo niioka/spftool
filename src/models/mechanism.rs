@@ -10,6 +10,7 @@ pub enum Mechanism {
     Ip4(Ipv4Subnet),
     Ip6(Ipv6Subnet),
     Include { domain: Domain },
+    Exists(Domain)
 }
 
 impl Mechanism {
@@ -20,6 +21,7 @@ impl Mechanism {
             Mechanism::Ip4(subnet) => Cow::Owned(subnet.to_string()),
             Mechanism::Ip6(subnet) => Cow::Owned(subnet.to_string()),
             Mechanism::Include { domain } => Cow::Owned(format!("include:{}", domain.txt())),
+            Mechanism::Exists(domain) => Cow::Owned(format!("exists:{}", domain.txt())),
         }
     }
 }
